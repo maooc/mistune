@@ -18,6 +18,10 @@ def _md(args: argparse.Namespace) -> "Markdown":
     else:
         # default plugins
         plugins = ["strikethrough", "footnotes", "table", "speedup"]
+    
+    if args.tabs or args.tip:
+        plugins = list(plugins) if plugins else []
+        plugins.append("container")
 
     if args.renderer == "rst":
         renderer: "BaseRenderer" = RSTRenderer()
@@ -30,6 +34,7 @@ def _md(args: argparse.Namespace) -> "Markdown":
         hard_wrap=args.hardwrap,
         renderer=renderer,
         plugins=plugins,
+        inject_tabs_assets=args.inject_assets,
     )
 
 
@@ -53,6 +58,10 @@ Here are some use cases of the command line tool:
 
     $ cat README.md | python -m mistune
     <p>...
+
+Container syntax examples:
+    $ python -m mistune --tabs --inject-assets -m "::: tip\\nThis is a tip\\n:::"
+    $ python -m mistune --tip -f document.md
 """
 
 
@@ -100,6 +109,21 @@ def cli() -> None:
         "--renderer",
         default="html",
         help="specify the output renderer",
+    )
+    parser.add_argument(
+        "--tabs",
+        action="store_true",
+        help="enable tabs container support (::: tabs syntax)",
+    )
+    parser.add_argument(
+        "--tip",
+        action="store_true", 
+        help="enable tip container support (::: tip, ::: warning, etc.)",
+    )
+    parser.add_argument(
+        "--inject-assets",
+        action="store_true",
+        help="inject CSS and JavaScript for interactive tabs/tips",
     )
     parser.add_argument("--version", action="version", version="mistune " + version)
     args = parser.parse_args()

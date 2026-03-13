@@ -19,6 +19,7 @@ class Markdown:
     :param block: block level syntax parser
     :param inline: inline level syntax parser
     :param plugins: mistune plugins to use
+    :param inject_tabs_assets: whether to inject CSS/JS for tabs support
     """
 
     def __init__(
@@ -27,16 +28,21 @@ class Markdown:
         block: Optional[BlockParser] = None,
         inline: Optional[InlineParser] = None,
         plugins: Optional[Iterable[Plugin]] = None,
+        inject_tabs_assets: bool = False,
     ):
         if block is None:
             block = BlockParser()
 
         if inline is None:
             inline = InlineParser()
+        
+        if renderer is not None and hasattr(renderer, '_inject_tabs_assets'):
+            renderer._inject_tabs_assets = inject_tabs_assets
 
         self.renderer = renderer
         self.block: BlockParser = block
         self.inline: InlineParser = inline
+        self.inject_tabs_assets = inject_tabs_assets
         self.before_parse_hooks: List[Callable[["Markdown", BlockState], None]] = []
         self.before_render_hooks: List[Callable[["Markdown", BlockState], Any]] = []
         self.after_render_hooks: List[

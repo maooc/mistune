@@ -25,6 +25,7 @@ def create_markdown(
     hard_wrap: bool = False,
     renderer: Optional[RendererRef] = "html",
     plugins: Optional[Iterable[PluginRef]] = None,
+    inject_tabs_assets: bool = False,
 ) -> Markdown:
     """Create a Markdown instance based on the given condition.
 
@@ -32,12 +33,14 @@ def create_markdown(
     :param hard_wrap: Boolean. Break every new line into ``<br>``.
     :param renderer: renderer instance, default is HTMLRenderer.
     :param plugins: List of plugins.
+    :param inject_tabs_assets: Boolean. Inject CSS/JS for tabs support.
 
     This method is used when you want to re-use a Markdown instance::
 
         markdown = create_markdown(
             escape=False,
             hard_wrap=True,
+            inject_tabs_assets=True,
         )
         # re-use markdown function
         markdown('.... your text ...')
@@ -46,19 +49,24 @@ def create_markdown(
         # explicit and more similar to 2.x's API
         renderer = None
     elif renderer == "html":
-        renderer = HTMLRenderer(escape=escape)
+        renderer = HTMLRenderer(escape=escape, inject_tabs_assets=inject_tabs_assets)
 
     inline = InlineParser(hard_wrap=hard_wrap)
     real_plugins: Optional[Iterable[Plugin]] = None
     if plugins is not None:
         real_plugins = [import_plugin(n) for n in plugins]
-    return Markdown(renderer=renderer, inline=inline, plugins=real_plugins)
+    return Markdown(
+        renderer=renderer, 
+        inline=inline, 
+        plugins=real_plugins,
+        inject_tabs_assets=inject_tabs_assets
+    )
 
 
 html: Markdown = create_markdown(escape=False, plugins=["strikethrough", "footnotes", "table", "speedup"])
 
 
-__cached_parsers: Dict[Tuple[bool, Optional[RendererRef], Optional[Iterable[Any]]], Markdown] = {}
+__cached_parsers: Dict[Tuple[bool, bool, Optional[RendererRef], Optional[Iterable[Any]]], Markdown] = {}
 
 
 def markdown(
@@ -66,15 +74,21 @@ def markdown(
     escape: bool = True,
     renderer: Optional[RendererRef] = "html",
     plugins: Optional[Iterable[Any]] = None,
+    inject_tabs_assets: bool = False,
 ) -> Union[str, List[Dict[str, Any]]]:
     if renderer == "ast":
         # explicit and more similar to 2.x's API
         renderer = None
-    key = (escape, renderer, plugins)
+    key = (escape, inject_tabs_assets, renderer, plugins)
     if key in __cached_parsers:
         return __cached_parsers[key](text)
 
-    md = create_markdown(escape=escape, renderer=renderer, plugins=plugins)
+    md = create_markdown(
+        escape=escape, 
+        renderer=renderer, 
+        plugins=plugins,
+        inject_tabs_assets=inject_tabs_assets
+    )
     # improve the speed for markdown parser creation
     __cached_parsers[key] = md
     return md(text)
