@@ -1,5 +1,5 @@
 import re
-from typing import Optional, List, Tuple, Match, Pattern
+from typing import Optional, List, Tuple, Match, Pattern, Callable, Any, Dict
 import string
 from .util import (
     unikey,
@@ -32,6 +32,13 @@ _BLOCK_TAGS_PATTERN = "(" + "|".join(BLOCK_TAGS) + "|" + "|".join(PRE_TAGS) + ")
 _OPEN_TAG_END = re.compile(HTML_ATTRIBUTES + r"[ \t]*>[ \t]*(?:\n|$)")
 _CLOSE_TAG_END = re.compile(r"[ \t]*>[ \t]*(?:\n|$)")
 _STRICT_BLOCK_QUOTE = re.compile(r"( {0,3}>[^\n]*(?:\n|$))+")
+
+
+BeforeParseHook = Callable[["BlockParser", BlockState], None]
+AfterParseHook = Callable[["BlockParser", BlockState], None]
+BeforeTokenHook = Callable[["BlockParser", Match[str], BlockState, str], Optional[int]]
+AfterTokenHook = Callable[["BlockParser", Dict[str, Any], BlockState, str], None]
+ContainerHook = Callable[["BlockParser", str, Dict[str, Any], BlockState], None]
 
 
 class BlockParser(Parser[BlockState]):
@@ -107,8 +114,90 @@ class BlockParser(Parser[BlockState]):
         self.block_quote_rules = block_quote_rules
         self.list_rules = list_rules
         self.max_nested_level = max_nested_level
-        # register default parse methods
+        
+        self._before_parse_hooks: List[BeforeParseHook] = []
+        self._after_parse_hooks: List[AfterParseHook] = []
+        self._before_token_hooks: Dict[str, List[BeforeTokenHook]] = {}
+        self._after_token_hooks: Dict[str, List[AfterTokenHook]] = {}
+        self._container_enter_hooks: Dict[str, List[ContainerHook]] = {}
+        self._container_exit_hooks: Dict[str, List[ContainerHook]] = {}
+        
         self._methods = {name: getattr(self, "parse_" + name) for name in self.SPECIFICATION}
+
+    def add_before_parse_hook(self, hook: BeforeParseHook) -> None:
+        """Add a hook that runs before parsing starts."""
+        self._before_parse_hooks.append(hook)
+
+    def add_after_parse_hook(self, hook: AfterParseHook) -> None:
+        """Add a hook that runs after parsing completes."""
+        self._after_parse_hooks.append(hook)
+
+    def add_before_token_hook(self, token_type: str, hook: BeforeTokenHook) -> None:
+        """Add a hook that runs before a specific token type is parsed."""
+        if token_type not in self._before_token_hooks:
+            self._before_token_hooks[token_type] = []
+        self._before_token_hooks[token_type].append(hook)
+
+    def add_after_token_hook(self, token_type: str, hook: AfterTokenHook) -> None:
+        """Add a hook that runs after a specific token type is parsed."""
+        if token_type not in self._after_token_hooks:
+            self._after_token_hooks[token_type] = []
+        self._after_token_hooks[token_type].append(hook)
+
+    def add_container_enter_hook(self, container_type: str, hook: ContainerHook) -> None:
+        """Add a hook that runs when entering a container."""
+        if container_type not in self._container_enter_hooks:
+            self._container_enter_hooks[container_type] = []
+        self._container_enter_hooks[container_type].append(hook)
+
+    def add_container_exit_hook(self, container_type: str, hook: ContainerHook) -> None:
+        """Add a hook that runs when exiting a container."""
+        if container_type not in self._container_exit_hooks:
+            self._container_exit_hooks[container_type] = []
+        self._container_exit_hooks[container_type].append(hook)
+
+    def _run_before_parse_hooks(self, state: BlockState) -> None:
+        """Run all before-parse hooks."""
+        for hook in self._before_parse_hooks:
+            hook(self, state)
+
+    def _run_after_parse_hooks(self, state: BlockState) -> None:
+        """Run all after-parse hooks."""
+        for hook in self._after_parse_hooks:
+            hook(self, state)
+
+    def _run_before_token_hooks(self, token_type: str, m: Match[str], state: BlockState) -> Optional[int]:
+        """Run all before-token hooks for a specific token type."""
+        hooks = self._before_token_hooks.get(token_type, [])
+        for hook in hooks:
+            result = hook(self, m, state, token_type)
+            if result is not None:
+                return result
+        return None
+
+    def _run_after_token_hooks(self, token_type: str, token: Dict[str, Any], state: BlockState) -> None:
+        """Run all after-token hooks for a specific token type."""
+        hooks = self._after_token_hooks.get(token_type, [])
+        for hook in hooks:
+            hook(self, token, state, token_type)
+
+    def _run_container_enter_hooks(self, container_type: str, attrs: Dict[str, Any], state: BlockState) -> None:
+        """Run all container-enter hooks."""
+        hooks = self._container_enter_hooks.get(container_type, [])
+        for hook in hooks:
+            hook(self, container_type, attrs, state)
+        hooks = self._container_enter_hooks.get("*", [])
+        for hook in hooks:
+            hook(self, container_type, attrs, state)
+
+    def _run_container_exit_hooks(self, container_type: str, attrs: Dict[str, Any], state: BlockState) -> None:
+        """Run all container-exit hooks."""
+        hooks = self._container_exit_hooks.get(container_type, [])
+        for hook in hooks:
+            hook(self, container_type, attrs, state)
+        hooks = self._container_exit_hooks.get("*", [])
+        for hook in hooks:
+            hook(self, container_type, attrs, state)
 
     def parse_blank_line(self, m: Match[str], state: BlockState) -> int:
         """Parse token for blank lines."""
@@ -442,6 +531,8 @@ class BlockParser(Parser[BlockState]):
         return None
 
     def parse(self, state: BlockState, rules: Optional[List[str]] = None) -> None:
+        self._run_before_parse_hooks(state)
+        
         sc = self.compile_sc(rules)
 
         while state.cursor < state.cursor_max:
@@ -468,6 +559,8 @@ class BlockParser(Parser[BlockState]):
             text = state.src[state.cursor :]
             state.add_paragraph(text)
             state.cursor = state.cursor_max
+        
+        self._run_after_parse_hooks(state)
 
 
 def _parse_html_to_end(state: BlockState, end_marker: str, start_pos: int) -> int:

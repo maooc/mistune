@@ -36,6 +36,8 @@ class BlockState:
     list_tight: bool
     parent: Any
     env: MutableMapping[str, Any]
+    container_stack: List[str]
+    container_depth: int
 
     def __init__(self, parent: Optional[Any] = None) -> None:
         self.src = ""
@@ -52,8 +54,12 @@ class BlockState:
         # for saving def references
         if parent:
             self.env = parent.env
+            self.container_stack = parent.container_stack
+            self.container_depth = parent.container_depth
         else:
             self.env = {"ref_links": {}}
+            self.container_stack = []
+            self.container_depth = 0
 
     def child_state(self, src: str) -> "BlockState":
         child = self.__class__(self)
@@ -106,6 +112,24 @@ class BlockState:
             d += 1
             parent = parent.parent
         return d
+
+    def push_container(self, container_type: str) -> None:
+        self.container_stack.append(container_type)
+        self.container_depth = len(self.container_stack)
+
+    def pop_container(self) -> Optional[str]:
+        if self.container_stack:
+            self.container_depth = len(self.container_stack) - 1
+            return self.container_stack.pop()
+        return None
+
+    def current_container(self) -> Optional[str]:
+        if self.container_stack:
+            return self.container_stack[-1]
+        return None
+
+    def is_in_container(self, container_type: str) -> bool:
+        return container_type in self.container_stack
 
 
 class InlineState:
