@@ -1,5 +1,5 @@
 import re
-from typing import Optional, List, Tuple, Match, Pattern
+from typing import Optional, List, Tuple, Match, Pattern, Callable, Dict, Any
 import string
 from .util import (
     unikey,
@@ -109,6 +109,36 @@ class BlockParser(Parser[BlockState]):
         self.max_nested_level = max_nested_level
         # register default parse methods
         self._methods = {name: getattr(self, "parse_" + name) for name in self.SPECIFICATION}
+
+        # Lifecycle hooks for state management
+        self._before_parse_hooks: List[Callable[["BlockParser", BlockState], None]] = []
+        self._after_parse_hooks: List[Callable[["BlockParser", BlockState], None]] = []
+        self._on_token_hooks: Dict[str, List[Callable[["BlockParser", Dict[str, Any], BlockState], None]]] = {}
+
+    def register_hook(self, hook_type: str, hook: Callable, token_type: Optional[str] = None) -> None:
+        """Register a lifecycle hook for the block parser.
+
+        :param hook_type: 'before_parse', 'after_parse', or 'on_token'
+        :param hook: The hook function to register
+        :param token_type: Required for 'on_token' hooks, specifies which token type to hook
+        """
+        if hook_type == "before_parse":
+            self._before_parse_hooks.append(hook)
+        elif hook_type == "after_parse":
+            self._after_parse_hooks.append(hook)
+        elif hook_type == "on_token":
+            if token_type is None:
+                raise ValueError("token_type is required for 'on_token' hooks")
+            if token_type not in self._on_token_hooks:
+                self._on_token_hooks[token_type] = []
+            self._on_token_hooks[token_type].append(hook)
+
+    def _trigger_token_hooks(self, token: Dict[str, Any], state: BlockState) -> None:
+        """Trigger hooks for a specific token type."""
+        token_type = token.get("type")
+        if token_type and token_type in self._on_token_hooks:
+            for hook in self._on_token_hooks[token_type]:
+                hook(self, token, state)
 
     def parse_blank_line(self, m: Match[str], state: BlockState) -> int:
         """Parse token for blank lines."""
@@ -442,6 +472,10 @@ class BlockParser(Parser[BlockState]):
         return None
 
     def parse(self, state: BlockState, rules: Optional[List[str]] = None) -> None:
+        # Trigger before_parse hooks
+        for hook in self._before_parse_hooks:
+            hook(self, state)
+
         sc = self.compile_sc(rules)
 
         while state.cursor < state.cursor_max:
@@ -468,6 +502,21 @@ class BlockParser(Parser[BlockState]):
             text = state.src[state.cursor :]
             state.add_paragraph(text)
             state.cursor = state.cursor_max
+
+        # Trigger after_parse hooks
+        for hook in self._after_parse_hooks:
+            hook(self, state)
+
+        # Trigger token hooks for all tokens
+        for token in state.tokens:
+            self._process_token_hooks(token, state)
+
+    def _process_token_hooks(self, token: Dict[str, Any], state: BlockState) -> None:
+        """Recursively process token hooks including nested children."""
+        self._trigger_token_hooks(token, state)
+        if "children" in token:
+            for child in token["children"]:
+                self._process_token_hooks(child, state)
 
 
 def _parse_html_to_end(state: BlockState, end_marker: str, start_pos: int) -> int:

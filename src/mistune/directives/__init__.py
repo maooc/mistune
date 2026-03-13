@@ -4,6 +4,16 @@ from ._base import BaseDirective, DirectiveParser, DirectivePlugin
 from ._fenced import FencedDirective
 from ._rst import RSTDirective
 from .admonition import Admonition
+from .containers import (
+    ContainerDirective,
+    TabsDirective,
+    TipDirective,
+    render_tabs_container,
+    render_tab_panel,
+    render_tip_container,
+    render_tip_title,
+    render_tip_content,
+)
 from .image import Figure, Image
 from .include import Include
 from .toc import TableOfContents
@@ -27,9 +37,17 @@ __all__ = [
     "DirectivePlugin",
     "RSTDirective",
     "FencedDirective",
+    "ContainerDirective",
+    "TabsDirective",
+    "TipDirective",
     "Admonition",
     "TableOfContents",
     "Include",
     "Image",
     "Figure",
+    "render_tabs_container",
+    "render_tab_panel",
+    "render_tip_container",
+    "render_tip_title",
+    "render_tip_content",
 ]

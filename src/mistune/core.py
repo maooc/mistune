@@ -55,6 +55,11 @@ class BlockState:
         else:
             self.env = {"ref_links": {}}
 
+        # Track container context for nested directive parsing
+        self._container_stack: List[Dict[str, Any]] = []
+        if parent:
+            self._container_stack = parent._container_stack.copy()
+
     def child_state(self, src: str) -> "BlockState":
         child = self.__class__(self)
         child.process(src)
@@ -106,6 +111,29 @@ class BlockState:
             d += 1
             parent = parent.parent
         return d
+
+    def push_container(self, container_type: str, attrs: Optional[Dict[str, Any]] = None) -> None:
+        """Push a container context onto the stack for tracking nested structures."""
+        container = {"type": container_type}
+        if attrs:
+            container.update(attrs)
+        self._container_stack.append(container)
+
+    def pop_container(self) -> Optional[Dict[str, Any]]:
+        """Pop the current container context from the stack."""
+        if self._container_stack:
+            return self._container_stack.pop()
+        return None
+
+    def get_current_container(self) -> Optional[Dict[str, Any]]:
+        """Get the current container context without removing it."""
+        if self._container_stack:
+            return self._container_stack[-1]
+        return None
+
+    def get_container_stack(self) -> List[Dict[str, Any]]:
+        """Get the full container stack for context analysis."""
+        return self._container_stack.copy()
 
 
 class InlineState:

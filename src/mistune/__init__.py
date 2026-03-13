@@ -25,6 +25,8 @@ def create_markdown(
     hard_wrap: bool = False,
     renderer: Optional[RendererRef] = "html",
     plugins: Optional[Iterable[PluginRef]] = None,
+    enable_interactive: bool = False,
+    inject_assets: bool = False,
 ) -> Markdown:
     """Create a Markdown instance based on the given condition.
 
@@ -32,6 +34,8 @@ def create_markdown(
     :param hard_wrap: Boolean. Break every new line into ``<br>``.
     :param renderer: renderer instance, default is HTMLRenderer.
     :param plugins: List of plugins.
+    :param enable_interactive: Enable interactive features (tabs, enhanced containers).
+    :param inject_assets: Inject frontend JS/CSS assets for interactive features.
 
     This method is used when you want to re-use a Markdown instance::
 
@@ -46,13 +50,31 @@ def create_markdown(
         # explicit and more similar to 2.x's API
         renderer = None
     elif renderer == "html":
-        renderer = HTMLRenderer(escape=escape)
+        renderer = HTMLRenderer(escape=escape, enable_interactive=enable_interactive)
 
     inline = InlineParser(hard_wrap=hard_wrap)
     real_plugins: Optional[Iterable[Plugin]] = None
     if plugins is not None:
         real_plugins = [import_plugin(n) for n in plugins]
-    return Markdown(renderer=renderer, inline=inline, plugins=real_plugins)
+
+    # Add container directive plugins if interactive mode is enabled
+    if enable_interactive:
+        from .directives import ContainerDirective, TabsDirective, TipDirective
+        from .plugins.code_cluster import code_cluster_plugin
+        if real_plugins is None:
+            real_plugins = []
+        else:
+            real_plugins = list(real_plugins)
+        real_plugins.append(ContainerDirective([TabsDirective(), TipDirective()]))
+        real_plugins.append(code_cluster_plugin)
+
+    return Markdown(
+        renderer=renderer,
+        inline=inline,
+        plugins=real_plugins,
+        enable_interactive=enable_interactive,
+        inject_assets=inject_assets,
+    )
 
 
 html: Markdown = create_markdown(escape=False, plugins=["strikethrough", "footnotes", "table", "speedup"])
