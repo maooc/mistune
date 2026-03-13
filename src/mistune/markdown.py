@@ -19,6 +19,8 @@ class Markdown:
     :param block: block level syntax parser
     :param inline: inline level syntax parser
     :param plugins: mistune plugins to use
+    :param enable_interactive: Enable interactive features (tabs, enhanced containers)
+    :param inject_assets: Inject frontend JS/CSS assets for interactive features
     """
 
     def __init__(
@@ -27,6 +29,8 @@ class Markdown:
         block: Optional[BlockParser] = None,
         inline: Optional[InlineParser] = None,
         plugins: Optional[Iterable[Plugin]] = None,
+        enable_interactive: bool = False,
+        inject_assets: bool = False,
     ):
         if block is None:
             block = BlockParser()
@@ -37,6 +41,8 @@ class Markdown:
         self.renderer = renderer
         self.block: BlockParser = block
         self.inline: InlineParser = inline
+        self.enable_interactive = enable_interactive
+        self.inject_assets = inject_assets
         self.before_parse_hooks: List[Callable[["Markdown", BlockState], None]] = []
         self.before_render_hooks: List[Callable[["Markdown", BlockState], Any]] = []
         self.after_render_hooks: List[
@@ -53,8 +59,36 @@ class Markdown:
     def render_state(self, state: BlockState) -> Union[str, List[Dict[str, Any]]]:
         data = self._iter_render(state.tokens, state)
         if self.renderer:
-            return self.renderer(data, state)
+            result = self.renderer(data, state)
+            # Inject frontend assets if enabled
+            if self.inject_assets and isinstance(result, str):
+                result = self._inject_frontend_assets(result)
+            return result
         return list(data)
+
+    def _inject_frontend_assets(self, html: str) -> str:
+        """Inject frontend JS and CSS assets for interactive features."""
+        from .assets import get_assets
+        assets = get_assets()
+
+        # Inject CSS in head or at the beginning
+        if assets["css"]:
+            css_block = f"<style>\n{assets['css']}\n</style>\n"
+            # Try to insert before </head> or at the beginning
+            if "</head>" in html:
+                html = html.replace("</head>", css_block + "</head>")
+            else:
+                html = css_block + html
+
+        # Inject JS before </body> or at the end
+        if assets["js"]:
+            js_block = f"<script>\n{assets['js']}\n</script>\n"
+            if "</body>" in html:
+                html = html.replace("</body>", js_block + "</body>")
+            else:
+                html = html + js_block
+
+        return html
 
     def _iter_render(self, tokens: Iterable[Dict[str, Any]], state: BlockState) -> Iterable[Dict[str, Any]]:
         for tok in tokens:

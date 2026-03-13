@@ -25,11 +25,19 @@ def _md(args: argparse.Namespace) -> "Markdown":
         renderer = MarkdownRenderer()
     else:
         renderer = args.renderer
+
+    # Add container directive plugins if interactive mode is enabled
+    if args.interactive:
+        from .directives import ContainerDirective, TabsDirective, TipDirective
+        plugins.append(ContainerDirective([TabsDirective(), TipDirective()]))
+
     return create_markdown(
         escape=args.escape,
         hard_wrap=args.hardwrap,
         renderer=renderer,
         plugins=plugins,
+        enable_interactive=args.interactive,
+        inject_assets=args.inject_assets,
     )
 
 
@@ -100,6 +108,16 @@ def cli() -> None:
         "--renderer",
         default="html",
         help="specify the output renderer",
+    )
+    parser.add_argument(
+        "--interactive",
+        action="store_true",
+        help="enable interactive features (tabs, enhanced containers)",
+    )
+    parser.add_argument(
+        "--inject-assets",
+        action="store_true",
+        help="inject frontend JS/CSS assets for interactive features",
     )
     parser.add_argument("--version", action="version", version="mistune " + version)
     args = parser.parse_args()
